@@ -44,15 +44,17 @@ def collect_fidelity(real_data, synthetic_data, metadata):
     """
     fidelity = {}
 
-    for col_name, col_meta in metadata.columns.items():
-        if col_meta['sdtype'] == 'categorical':
-            score = TVComplement.compute(real_data=real_data[col_name], synthetic_data=synthetic_data[col_name])
-        elif col_meta['sdtype'] == 'numerical':
-            score = KSComplement.compute(real_data=real_data[col_name], synthetic_data=synthetic_data[col_name])
-        else:
-            raise Exception('undefined column type')
+    # SDV >= 2.0: metadata is a multi-table object; iterate columns of each detected table
+    for table_meta in metadata.tables.values():
+        for col_name, col_meta in table_meta.columns.items():
+            if col_meta['sdtype'] == 'categorical':
+                score = TVComplement.compute(real_data=real_data[col_name], synthetic_data=synthetic_data[col_name])
+            elif col_meta['sdtype'] == 'numerical':
+                score = KSComplement.compute(real_data=real_data[col_name], synthetic_data=synthetic_data[col_name])
+            else:
+                raise Exception('undefined column type')
 
-        fidelity[col_name] = score
+            fidelity[col_name] = score
     fidelity_score = {'fidelity': np.mean(list(fidelity.values()))}
 
     return fidelity_score

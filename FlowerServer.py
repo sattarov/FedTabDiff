@@ -2,7 +2,7 @@ from typing import Dict
 from utils import set_parameters, collect_fidelity
 from fedtabdiff_modules import init_model, generate_samples, decode_samples
 import flwr as fl
-from sdv.metadata import SingleTableMetadata
+from sdv.metadata import Metadata
 from logging import INFO, DEBUG
 from flwr.common.logger import log
 
@@ -68,9 +68,8 @@ def get_evaluate_server_fn(test_loader, exp_params):
                 embeddings=synthesizer.get_embeddings()
             )
 
-            # initialize svd metadata
-            metadata = SingleTableMetadata()
-            metadata.detect_from_dataframe(data=test_set)
+            # initialize sdv metadata (SDV >= 2.0 API)
+            metadata = Metadata.detect_from_dataframes({'data': test_set})
 
             # collect fidelity score
             fidelity_score = collect_fidelity(

@@ -3,7 +3,7 @@ import os
 import pandas as pd
 from utils import get_parameters, set_parameters, collect_fidelity
 from fedtabdiff_modules import init_model, train_model, generate_samples, decode_samples
-from sdv.metadata import SingleTableMetadata
+from sdv.metadata import Metadata
 from logging import INFO, DEBUG
 from flwr.common.logger import log
 
@@ -116,9 +116,8 @@ class FlowerClient(fl.client.NumPyClient):
                 embeddings=self.synthesizer.get_embeddings()
             )
 
-            # initialize svd metadata
-            metadata = SingleTableMetadata()
-            metadata.detect_from_dataframe(data=test_set)
+            # initialize sdv metadata (SDV >= 2.0 API)
+            metadata = Metadata.detect_from_dataframes({'data': test_set})
 
             # evaluate metrics, fidelity
             fidelity_score = collect_fidelity(
