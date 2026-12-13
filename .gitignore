@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Environments
+.venv/
+.venv.zip
+
+# OS
+.DS_Store
+
+# Project artifacts
+outputs/
+_deprecated/
+data/

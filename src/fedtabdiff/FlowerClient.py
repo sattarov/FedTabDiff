@@ -1,8 +1,8 @@
 import flwr as fl
-import os
-import pandas as pd
-from utils import get_parameters, set_parameters, collect_fidelity
-from fedtabdiff_modules import init_model, train_model, generate_samples, decode_samples
+from .utils import get_parameters, set_parameters, collect_fidelity, set_seeds
+from .fedtabdiff_modules import (
+    init_model, train_model, generate_samples, decode_samples, compute_denoising_loss
+)
 from sdv.metadata import Metadata
 from logging import INFO, DEBUG
 from flwr.common.logger import log
@@ -18,7 +18,7 @@ class FlowerClient(fl.client.NumPyClient):
         Args:
             cid (int): Client ID.
             train_loader (torch.utils.data.DataLoader): train data loader
-            test_loader (torch.utils.data.DataLoader): test data loader
+            test_loader (tuple): (raw dataframe, label tensor) evaluation set
             exp_params (dict): experiment parameters
         """
         self.cid = cid
@@ -66,7 +66,7 @@ class FlowerClient(fl.client.NumPyClient):
         )
 
         return get_parameters(self.synthesizer), n_samples, {'loss': loss}
-    
+
     def evaluate(self, parameters, config):
         """Evaluate the model on the locally held test set.
 
@@ -75,26 +75,36 @@ class FlowerClient(fl.client.NumPyClient):
             config (dict): Configuration dictionary.
 
         Returns:
-            float: Loss on the test set.
-            int: Number of samples in the test set.
-            dict: Dictionary containing evaluation metric result.
+            float: Diffusion denoising loss on the evaluation set.
+            int: Number of samples in the evaluation set.
+            dict: Dictionary containing the fidelity evaluation result.
         """
         # get server round
         server_round = config['server_round']
+        # get evaluation set and label
+        test_set, test_label = self.test_loader
         # get number of samples
-        n_samples = len(self.test_loader[0])
+        n_samples = len(test_set)
         # initialize fidelity score
         fidelity_score = {}
-        loss = 0.0
 
-        # evaluate server every eval_rate_client rounds
+        # initialize model with the latest parameters
+        set_parameters(self.synthesizer, parameters)
+
+        # compute the actual diffusion denoising loss (MSE between the injected
+        # noise and the model's noise prediction) instead of a hard-coded 0.0
+        loss = compute_denoising_loss(
+            synthesizer=self.synthesizer,
+            diffuser=self.diffuser,
+            raw_data=test_set,
+            labels=test_label,
+            exp_params=self.exp_params
+        )
+
+        # evaluate fidelity every eval_rate_client rounds
         if (server_round % self.exp_params['eval_rate_client'] == 0) and (server_round > 0):
             log(INFO, f"[Client {self.cid}] evaluate, server round: {server_round}, n_samples: {n_samples}")
-            # initialize model
-            set_parameters(self.synthesizer, parameters)
 
-            # get test set and label
-            test_set, test_label = self.test_loader
             # generate new samples
             generated_samples = generate_samples(
                 synthesizer=self.synthesizer,
@@ -125,29 +135,33 @@ class FlowerClient(fl.client.NumPyClient):
                 synthetic_data=generated_samples_df,
                 metadata=metadata)
 
-        log(INFO, f"[Client {self.cid}] fidelity {fidelity_score.get('fidelity')}")
+        log(INFO, f"[Client {self.cid}] loss: {loss}, fidelity {fidelity_score.get('fidelity')}")
         return loss, n_samples, fidelity_score
+
 
 def get_client_fn(train_loaders, test_loaders, exp_params):
     """Return a function to construct a client.
     The VirtualClientEngine will execute this function whenever a client is sampled by
     the strategy to participate.
-    
+
     Args:
-        train_loaders (torch.utils.data.DataLoader): train data loader
-        test_loaders (torch.utils.data.DataLoader): test data loader
+        train_loaders (torch.utils.data.DataLoader): train data loaders
+        test_loaders (list): evaluation sets
         exp_params (dict): experiment parameters
     Returns:
         function to construct a client
     """
     def client_fn(context: fl.common.Context) -> fl.client.Client:
-        log(INFO, f"Client {context.node_config['partition-id']} is created.")
         cid = context.node_config["partition-id"]
+        log(INFO, f"Client {cid} is created.")
+        # pin RNG seeds per client (base seed + partition id) so Ray actors are reproducible
+        set_seeds(int(exp_params['seed']), offset=int(cid))
         train_loader = train_loaders[int(cid)]
         test_loader = test_loaders[int(cid)]
         return FlowerClient(cid, train_loader, test_loader, exp_params).to_client()
 
     return client_fn
+
 
 def get_eval_config(server_round: int):
     """Return training configuration dict for each round."""

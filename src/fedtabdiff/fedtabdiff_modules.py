@@ -1,8 +1,8 @@
 import pandas as pd
 from tqdm import tqdm
 # models
-from MLPSynthesizer import MLPSynthesizer
-from BaseDiffuser import BaseDiffuser
+from .MLPSynthesizer import MLPSynthesizer
+from .BaseDiffuser import BaseDiffuser
 import numpy as np
 from torch import optim
 import torch
@@ -127,6 +127,49 @@ def train_model(synthesizer, diffuser, train_loader, exp_params, optimizer=None)
 
 
 @torch.no_grad()
+def compute_denoising_loss(synthesizer, diffuser, raw_data, labels, exp_params):
+    """Compute the diffusion denoising loss on a raw dataframe (no gradients).
+
+    Encodes `raw_data` with the fitted scalers/encoders stored in `exp_params`,
+    injects Gaussian noise at randomly sampled diffusion timesteps and returns
+    the MSE between the injected noise and the model's noise prediction.
+    Used as a meaningful evaluation loss (instead of a hard-coded 0.0).
+
+    Args:
+        synthesizer: synthesizer model
+        diffuser: diffuser model
+        raw_data (pd.DataFrame): raw (unencoded) evaluation data
+        labels (tensor): labels of the evaluation data
+        exp_params (dict): experiment parameters
+
+    Returns:
+        float: denoising (MSE) loss
+    """
+    device = exp_params['device']
+    cat_attrs = exp_params['cat_attrs']
+    num_attrs = exp_params['num_attrs']
+
+    synthesizer.to(device)
+
+    # encode categorical attributes (token codes) and numeric attributes
+    cat_codes = torch.LongTensor(raw_data[cat_attrs].apply(exp_params['label_encoder'].transform).values)
+    num_scaled = exp_params['num_scaler'].transform(raw_data[num_attrs])
+
+    # concat categorical embeddings and scaled numeric attributes
+    x = torch.cat((
+        synthesizer.embed_categorical(cat_codes.to(device)),
+        torch.FloatTensor(num_scaled).to(device),
+    ), dim=1)
+
+    # sample timesteps, add noise, predict the injected noise
+    timesteps = diffuser.sample_timesteps(n=x.shape[0])
+    x_noise, noise = diffuser.add_gauss_noise(x_num=x, t=timesteps)
+    predicted_noise = synthesizer(x_noise, timesteps, labels.to(device))
+
+    return nn.functional.mse_loss(predicted_noise, noise).item()
+
+
+@torch.no_grad()
 def generate_samples(
         synthesizer,
         diffuser,
@@ -232,7 +275,9 @@ def decode_samples(
         samples_cat_subset = samples_cat[i: i+batch_size]
         
         # compute pairwise distances between embeddings and generated samples
-        distances = torch.cdist(x1=embeddings, x2=samples_cat_subset)
+        # NOTE: cdist requires matching dimensionality; broadcast the embeddings over
+        # the batch so distances has shape (n_samples, n_tokens, n_attrs)
+        distances = torch.cdist(x1=embeddings.unsqueeze(0), x2=samples_cat_subset)
 
         # create temp dataframes for collection of intermediate results
         z_cat_df_temp = pd.DataFrame(index=range(len(samples_cat_subset)), columns=cat_attrs)

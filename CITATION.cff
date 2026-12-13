@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+title: >-
+  FedTabDiff: Federated Learning of Diffusion Probabilistic Models for
+  Synthetic Mixed-Type Tabular Data Generation
+message: >-
+  If you use this software, please cite it using the metadata from this file.
+type: software
+authors:
+  - family-names: Sattarov
+    given-names: Timur
+  - family-names: Schreyer
+    given-names: Marco
+  - family-names: Borth
+    given-names: Damian
+repository-code: https://github.com/sattarov/FedTabDiff
+url: https://github.com/sattarov/FedTabDiff
+license: MIT
+date-released: 2024-01-11
+keywords:
+  - federated learning
+  - diffusion models
+  - synthetic tabular data
+  - differential privacy-adjacent data sharing

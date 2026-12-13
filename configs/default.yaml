@@ -1,0 +1,37 @@
+# FedTabDiff experiment configuration.
+# Run with:  python main.py --config configs/default.yaml
+#
+# This file is the single source of truth for hyperparameters, so experiments
+# are reproducible without editing code. CLI flags (--device, --seed,
+# --server-rounds) can override individual values.
+
+# --- reproducibility ---
+seed: 111
+
+# --- model / diffusion hyperparameters ---
+batch_size: 512
+n_cat_emb: 2              # size of the categorical embeddings per attribute
+learning_rate: 0.0001
+mlp_layers: [512, 512]    # neurons at each hidden feed-forward layer
+activation: lrelu         # lrelu | relu | tanh | sigmoid
+diffusion_steps: 500      # number of diffusion steps
+diffusion_beta_start: 0.0001
+diffusion_beta_end: 0.02
+scheduler: linear         # linear | quad
+
+# --- federated simulation ---
+server_rounds: 100
+client_rounds: 10         # local epochs per client per round
+n_clients: 5
+fraction_fit: 1.0
+fraction_evaluate: 1.0
+min_fit_clients: 5
+min_evaluate_clients: 1
+
+# --- evaluation periods ---
+eval_rate_client: 100     # client fidelity evaluation every n rounds
+eval_rate_server: 10      # server fidelity evaluation every n rounds
+
+# --- data / device ---
+data_path: data/city_payments_fy2017.csv.zip   # plain .csv or .zip both work
+device: auto              # auto | cpu | cuda
