@@ -1,4 +1,5 @@
 # FedTabDiff
+[![CI](https://github.com/sattarov/FedTabDiff/actions/workflows/ci.yml/badge.svg)](https://github.com/sattarov/FedTabDiff/actions/workflows/ci.yml)
 
 **FedTabDiff** is a reference implementation of *Federated Tabular Diffusion*, a framework for generating
 high-fidelity synthetic mixed-type tabular data **without centralized access to the original datasets**.
