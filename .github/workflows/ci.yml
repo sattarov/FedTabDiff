@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true          # caches uv's download/build cache between runs
+
+      - name: Install dependencies
+        run: uv sync --frozen         # --frozen = use uv.lock strictly, fail if it's stale
+
+      - name: Run tests
+        run: uv run pytest tests/
